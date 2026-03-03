@@ -1,0 +1,517 @@
+#include "common.h"
+
+/* Change SERVER_IP to appropriate values */
+#define SERVER_IP INADDR_ANY
+#define SERVER_PORT 6300
+#define SERVER_LENGTH 10
+#define SERVER_BUFF 1000
+
+status *head;
+int pip[2];
+// char *shm;
+
+void insert_status(status user)
+{
+    status *new = malloc(sizeof(status));
+    *new = user;
+    new->next = head;
+    head = new;
+}
+
+void user_list(char* username, int data_sock_fd)
+{
+    status *temp = head;
+    packet msg;
+    strcpy(msg.send, "Server");
+    strcpy(msg.msg, username);
+    strcat(msg.msg, " is Online");
+    msg.option = 0;
+    // printf("Current Online Users:\n");
+    while (temp)
+    {
+        if (temp->active == 1)
+        {
+            send(data_sock_fd, (void *)temp->username, 20, 0);
+            send(temp->sock_fd, (void *)&msg, 100, 0);
+        }
+            // printf("Username: %s, PID: %d, Sock FD: %d\n", temp->username, temp->pid, temp->sock_fd);
+        temp = temp->next;
+    }
+    send(data_sock_fd, (void *)"Done", 20, 0);
+}
+
+void *handler(void *arg)
+{
+    // printf("parent id : %d\n", getpid());
+    // log *user;
+    packet *chat;
+    // void *ptr = malloc(128);
+    int ret;
+    while (1)
+    {
+        pipe_msg msg;
+
+        int ret = read(pip[0], &msg, sizeof(msg));
+        printf("Handler read: %d\n", ret);
+        if (ret <= 0)
+        {
+            perror("pipe read");
+            continue;
+        }
+
+        if (msg.type == PIPE_STATUS)
+        {
+            user_list(msg.data.st.username, msg.data.st.sock_fd);
+            insert_status(msg.data.st);
+        }
+        else if (msg.type == PIPE_LOGOUT)
+        {
+            status *temp = head, *prev = NULL;
+            while (temp)
+            {
+                if (strcmp(temp->username, msg.data.st.username) == 0)
+                {
+                    if(prev)
+                        prev->next = temp->next;
+                    else
+                        head = temp->next;
+                    free(temp);
+                    break;
+                }
+                prev = temp;
+                temp = temp->next;
+            }
+            packet logout_msg;
+            strcpy(logout_msg.send, "Server");
+            strcpy(logout_msg.msg, msg.data.st.username);
+            strcat(logout_msg.msg, " is Offline");
+            logout_msg .option = 0;
+
+            temp = head;
+            while (temp)
+            {
+                if (temp->active == 1)
+                {
+                    send(temp->sock_fd, (void *)&logout_msg, 100, 0);
+                }
+                temp = temp->next;
+            }
+        }
+        else if (msg.type == PIPE_CHAT)
+        {
+            packet *chat = &msg.data.pkt;
+
+            // ret = read(pip[0], (packet *)ptr, sizeof(packet));
+            // // printf("Handler read: %d\n", ret);
+            // if (ret <= 0)
+            // {
+            //     perror("read");
+            //     exit(1);
+            // }
+            // if (ret == sizeof(packet))
+            //     chat = (packet *)ptr;
+            // else
+            // {
+            //     user = (log *)ptr;
+            //     insert(*user, data_sock_fd);
+            //     print_list();
+            //     continue;
+            // }
+            // printf("From : %s\nTo : %s\n", chat->send, chat->recv);
+            // printf("Msg: %s\n", chat->msg);
+            if (chat->option == 1)
+            {
+                // printf("single user\n");
+                // char username[20], unwanted[50];
+                // int next = 0, fd, ret = 0;
+                // do
+                // {
+                //     sscanf(shm + next, "%[^,],", username);
+                //     next = next + strlen(username) + 1;
+                //     if (strcmp(username, chat.recv) == 0)
+                //     {
+                //         sscanf(shm + next, "%[^;];%d\n", unwanted, &fd);
+                //         printf("client : %s %d\n", username, fd);
+                //         ret = send(fd, (void *)&chat, 100, 0);
+                //         printf("sent: %d\n", ret);
+                //         break;
+                //     }
+                //     sscanf(shm + next, "%[^\n]\n", unwanted);
+                //     next = next + strlen(unwanted) + 1;
+                // } while (next < strlen(shm));
+
+                // strcpy(chat.send, "Server");
+                // if (ret)
+                //     strcpy(chat.msg, "Message sent successfully");
+                // else
+                //     strcpy(chat.msg, "User not found");
+                // send(data_sock_fd, &chat, 100, 0);
+
+                status *temp = head;
+                while (temp)
+                {
+                    if (temp->active == 1 && strcmp(temp->username, chat->recv) == 0)
+                    {
+                        int ret = send(temp->sock_fd, (void *)chat, 100, 0);
+                        printf("sent: %d %d\n", ret, temp->sock_fd);
+                        break;
+                    }
+                    temp = temp->next;
+                }
+            }
+            else if (chat->option == 2)
+            {
+                // printf("From : %s\nTo : %s\n", chat.send, chat.recv);
+                // printf("Msg: %s\n", chat.msg);
+                // char unwanted[100];
+                // int ret = 1, next = 0, fd;
+                // do
+                // {
+                //     (sscanf(shm + next, "%[^;];%d\n", unwanted, &fd));
+                //     printf("client : %d\n", fd);
+                //     next = next + strlen(unwanted) + 3;
+                //     // curr = next;
+                //     if ((fd != 0))
+                //     {
+                //         ret = send(fd, (void *)&chat, 100, 0);
+                //         printf("sent: %d\n", ret);
+                //     }
+
+                // } while (ret > 0 && (next < strlen(shm)));
+                // // printf("Done\n");
+                // strcpy(chat.send, "Server");
+                // strcpy(chat.msg, "Message sent sucessfully");
+                // send(data_sock_fd, (void *)&chat, 100, 0);
+                status *temp = head;
+                while (temp)
+                {
+                    if (temp->active == 1 && (strcmp(temp->username, chat->send) != 0))
+                    {
+                        int ret = send(temp->sock_fd, (void *)chat, 100, 0);
+                        printf("sent: %d %d\n", ret, temp->sock_fd);
+                    }
+                    temp = temp->next;
+                }
+            }
+        }
+    }
+}
+
+    int main()
+    {
+        int sock_fd, pid;
+        struct sockaddr_in serv_addr;
+        char serv_buffer[SERVER_BUFF];
+        log user;
+        printf("TCP_SERVER: Concurrent server is waiting...\n");
+
+        /* Create a TCP socket */
+        /* This first socket is control connection, all clients connect here */
+        sock_fd = socket(AF_INET, SOCK_STREAM, 0);
+
+        /* Bind it to a particular IP address & port) */
+        serv_addr.sin_family = AF_INET;
+        // serv_addr.sin_addr.s_addr = inet_addr(SERVER_IP);
+        serv_addr.sin_addr.s_addr = SERVER_IP;
+        serv_addr.sin_port = htons(SERVER_PORT);
+
+        bind(sock_fd, (struct sockaddr *)&serv_addr, sizeof(serv_addr));
+
+        /* Wait and listen for incoming connections */
+        listen(sock_fd, SERVER_LENGTH);
+
+        // int shmid = shmget('A', 512, IPC_CREAT | 0664);
+        // shm = shmat(shmid, NULL, 0);
+        // bzero(shm, 512);
+        // sprintf(shm, "Admin,Admin@123,1,%d;0\n", getpid());
+
+        // printf("%s\n", shm);
+
+        if (pipe(pip) == -1)
+        {
+            perror("pipe");
+            exit(1);
+        }
+
+        /* Get into infinite loop as this is a server */
+        while (1)
+        {
+
+            /* If there are any, accept and create a new data socket */
+            /* Accept returns means TCP threeway handshake (SYN-ACK-SYN) successful
+               The new socket (second socket) is data connecion. For every client
+               now we need to fork a child in order to handle separate connections */
+            int data_sock_fd = accept(sock_fd, (struct sockaddr *)NULL, NULL);
+
+            // insert(user, data_sock_fd);
+            pid = fork();
+
+            /* Let the child handle data connection */
+            if (pid == 0)
+            {
+                close(pip[0]);
+                printf("New client!!! awaiting for input from client\n");
+
+                /* Try to get some actual data from client */
+                /* TODO: Instead of simple string pass a structure to get a real feel of
+                   each client passing different type of data */
+                recv(data_sock_fd, (void *)&user, sizeof(user), 0);
+
+                /* Print the data received from client */
+                printf("Here is the client data: \nusername : %s\npassword : %s\noption : %d\n", user.username, user.password, user.option);
+
+                int fd = open("database.txt", O_RDWR | O_APPEND | O_CREAT);
+                if (fd == -1)
+                {
+                    printf("File not exist\n");
+                    exit(0);
+                }
+
+                int temp_fd = dup2(1, 10);
+                dup2(fd, 0);
+
+                char name[10][20], pass[10][10];
+                int i = 0;
+                while (scanf("%[^,],%[^\n]\n", name[i], pass[i]) > 0)
+                    i++;
+                // fflush(stdin);
+                dup2(temp_fd, 0);
+
+                // for (int j = 0; j < i; j++)
+                //     printf("%s,%s\n", name[j], pass[j]);
+                char msg[50];
+
+                for (int j = 0; j < i; j++)
+                {
+
+                    if (strcmp(name[j], user.username) == 0)
+                    {
+                        if (user.option == 1) // Register
+                        {
+                            // printf("User : %s\n", name[j]);
+                            strcpy(msg, "Error: User name already exist");
+                            send(data_sock_fd, (void *)msg, 50, 0);
+                            // printf("Error: User name already exist\n");
+                            return 0;
+                        }
+                        if (strcmp(pass[j], user.password)) // Login
+                        {
+
+                            strcpy(msg, "Incorrect password");
+                            send(data_sock_fd, (void *)msg, 50, 0);
+                            // printf("Incorrect password\n");
+                            return 0;
+                        }
+                        strcpy(msg, "Login successfully");
+                        // send(data_sock_fd, (void *)msg, 50,0);
+                        // printf("Login successfully\n");
+                        user.option = 0;
+                    }
+                }
+
+                if (user.option == 1)
+                {
+                    int bkp = dup2(1, 10);
+                    dup2(fd, 1);
+                    printf("%s,%s\n", user.username, user.password);
+                    fflush(stdout);
+                    dup2(bkp, 1);
+                    strcpy(msg, "New user added to database");
+
+                    // printf("New user added to database\n");
+                }
+                else if (user.option == 2)
+                {
+                    strcpy(msg, "Error: User Not found");
+                    send(data_sock_fd, (void *)msg, 50, 0);
+                }
+
+                send(data_sock_fd, (void *)msg, 50, 0);
+                // if (strcmp(msg, "Login successfully") == 0)
+                // {
+                //     strcpy(msg, "online users");
+                //     // portnum, ip addr, status, username
+                //     send(data_sock_fd, (void *)msg, 50, 0);
+                // }
+                // fflush(stdout);
+
+                // shm = shmat(shmid, NULL, 0);
+                recv(data_sock_fd, (void *)msg, 50, 0);
+                if (strcmp(msg, "online user") == 0)
+                {
+                    // printf("%s\n", shm);
+                    // // status *temp = head;
+
+                    // // while (temp)
+                    // // {
+                    // //     if (temp->active == 1)
+                    // //     {
+                    // //         send(data_sock_fd, (void *)temp->username, 20, 0);
+                    // //     }
+                    // //     temp = temp->next;
+                    // // }
+
+                    // char username[20], unwanted[50];
+                    // int ret, next = 0;
+                    // do
+                    // {
+                    //     (sscanf(shm + next, "%[^,],%[^\n]\n", username, unwanted));
+                    //     // printf("%s\n", username);
+                    //     next = next + strlen(username) + strlen(unwanted) + 2;
+                    //     // curr = next;
+                    //     ret = send(data_sock_fd, (void *)username, 20, 0);
+                    // } while (ret > 0 && (next < strlen(shm)));
+                    // printf("Done\n");
+                    // send(data_sock_fd, (void *)"Done", 20, 0);
+                    // insert(user, data_sock_fd, shm);
+
+                    pipe_msg msg;
+
+                    msg.type = PIPE_STATUS;
+                    msg.data.st.pid = getpid();
+                    msg.data.st.sock_fd = data_sock_fd;
+                    msg.data.st.active = 1;
+                    msg.data.st.next = NULL;
+                    strcpy(msg.data.st.username, user.username);
+
+                    int ret = write(pip[1], &msg, sizeof(msg));
+
+                    // ret = write(pip[1], &user, sizeof(user));
+                    printf("Parent wrote: %d\n", ret);
+
+                    // sprintf(shm + strlen(shm), "%s,%s,1,%d;%d\n", user.username, user.password, getpid(), data_sock_fd);
+                }
+
+                packet chat;
+                while (1)
+                {
+                    recv(data_sock_fd, (void *)&chat, 100, 0);
+
+                    // if (chat.option == 1)
+                    // {
+                    //     // printf("single user\n");
+                    //     char username[20], unwanted[50];
+                    //     int next = 0, fd, ret = 0;
+                    //     do
+                    //     {
+                    //         sscanf(shm + next, "%[^,],", username);
+                    //         next = next + strlen(username) + 1;
+                    //         if (strcmp(username, chat.recv) == 0)
+                    //         {
+                    //             sscanf(shm + next, "%[^;];%d\n", unwanted, &fd);
+                    //             printf("client : %s %d\n",username, fd);
+                    //             ret = send(fd, (void *)&chat, 100, 0);
+                    //             printf("sent: %d\n", ret);
+                    //             if (ret == -1)
+                    //             {
+                    //                 if (errno == EBADF)
+                    //                     printf("EBADF error\n");
+                    //                 else if (errno == EAGAIN)
+                    //                     printf("EAGAIN error\n");
+                    //                 else if (errno == ECONNREFUSED)
+                    //                     printf("ECONNREFUSED error\n");
+                    //                 else if (errno == EINTR)
+                    //                     printf("EINTR error\n");
+                    //                 else if (errno == EFAULT)
+                    //                     printf("EFAULT error\n");
+                    //                 else if (errno == EINVAL)
+                    //                     printf("EINVAL error\n");
+                    //                 else if (errno == ENOTCONN)
+                    //                     printf("ENOTCONN error\n");
+                    //                 else if (errno == ENOTSOCK)
+                    //                     printf("ENOTSOCK error\n");
+                    //                 else if (errno == ENOMEM)
+                    //                     printf("ENOMEM error\n");
+                    //                 else
+                    //                     printf("Some other error\n");
+                    //             }
+                    //             break;
+                    //         }
+                    //         sscanf(shm + next, "%[^\n]\n", unwanted);
+                    //         next = next + strlen(unwanted) + 1;
+                    //     } while (next < strlen(shm));
+
+                    //     strcpy(chat.send, "Server");
+                    //     if (ret)
+                    //         strcpy(chat.msg, "Message sent successfully");
+                    //     else
+                    //         strcpy(chat.msg, "User not found");
+                    //     send(data_sock_fd, &chat, 100, 0);
+                    // }
+                    // else if (chat.option == 2)
+                    // {
+                    //     // printf("From : %s\nTo : %s\n", chat.send, chat.recv);
+                    //     // printf("Msg: %s\n", chat.msg);
+                    //     char unwanted[100];
+                    //     int ret = 1, next = 0, fd;
+                    //     do
+                    //     {
+                    //         (sscanf(shm + next, "%[^;];%d\n", unwanted, &fd));
+                    //         // printf("client : %d\n", fd);
+                    //         next = next + strlen(unwanted) + 3;
+                    //         // curr = next;
+                    //         if ((fd != data_sock_fd) && (fd != 0))
+                    //         {
+                    //             ret = send(fd, (void *)&chat, 100, 0);
+                    //             // printf("sent: %d\n", ret);
+                    //         }
+
+                    //     } while (ret > 0 && (next < strlen(shm)));
+                    //     // printf("Done\n");
+                    //     strcpy(chat.send, "Server");
+                    //     strcpy(chat.msg, "Message sent sucessfully");
+                    //     send(data_sock_fd, (void *)&chat, 100, 0);
+                    // }
+                    // else if (chat.option == 3)
+                    pipe_msg msg;
+                    if (chat.option == 3)
+                    {
+                        msg.type = PIPE_LOGOUT;
+                        strcpy(msg.data.st.username, user.username);
+                        write(pip[1], &msg, sizeof(msg));
+
+                        /* Close the data socket now */
+                        close(data_sock_fd);
+                        // shmdt(shm);
+
+                        /* Let the child exit, its done its job now */
+                        exit(0);
+                    }
+                    
+
+                    msg.type = PIPE_CHAT;
+                    msg.data.pkt = chat;
+
+                    write(pip[1], &msg, sizeof(msg));
+
+                    // write(pip[1], &chat, sizeof(chat));
+                }
+            }
+            else if (pid < 0)
+            {
+                perror("Fork error");
+                exit(1);
+            }
+            else
+            {
+                pthread_t tid;
+                pthread_create(&tid, NULL, handler, NULL);
+            }
+        }
+
+        /* It doesn't get here, incase it gets close the control socket */
+        close(sock_fd);
+    }
+
+    // void insert(log user, int sock_fd, char* shm)
+    // {
+    // status *new = malloc(sizeof(status));
+    // new->active = 1;
+    // new->pid = getpid();
+    // new->sock_fd = sock_fd;
+    // strcpy(new->username, user.username);
+    // new->next = head;
+    // head = new;
+
+    // sprintf(shm, "%s,%s,1,1,%d,%d\n", user.username, user.password, sock_fd, getpid());
+    // }
